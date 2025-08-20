@@ -2,8 +2,7 @@
  * Represents a playable character/hero in the game
  */
 export interface Hero {
-  hero_id: number;
-  id?: number; // Legacy ID field, kept for backward compatibility
+  id: number;
   name: string;
   role?: string;
   released_date?: string;

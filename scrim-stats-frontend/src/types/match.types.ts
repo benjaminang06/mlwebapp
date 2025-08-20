@@ -57,7 +57,7 @@ export interface Match {
 export interface PlayerMatchStat {
   stats_id?: number;
   match: number;
-  player: number;
+  player_id: number;
   player_details?: Player;
   team: number;
   ign: string;
@@ -133,6 +133,8 @@ export interface MatchFormData {
 
   mvp_player_id?: number | string | Player | undefined;
   mvp_loss_player_id?: number | string | Player | undefined;
+  blue_side_mvp_id?: number | string | Player | undefined;
+  red_side_mvp_id?: number | string | Player | undefined;
 
   draft: DraftFormData;
   team_players: Partial<PlayerMatchStat>[];

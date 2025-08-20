@@ -331,10 +331,23 @@ const MatchDetailsStep: React.FC<MatchDetailsStepProps> = ({
                     </Select>
                     {touched.match_result && errors.match_result && <Typography color="error" variant="caption">{errors.match_result as string}</Typography>}
                   </FormControl>
-                  {/* Hidden game number field - no longer displayed to users but kept in form data */}
-                  <input type="hidden" name="game_number" value={values.game_number} />
+                  {/* Replace hidden game number field with visible input */}
+                  <TextField
+                    name="game_number"
+                    label="Game Number"
+                    id={generateId("game_number")}
+                    type="number"
+                    InputProps={{ inputProps: { min: 1 } }}
+                    value={values.game_number}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    fullWidth
+                    error={touched.game_number && Boolean(errors.game_number)}
+                    helperText={touched.game_number && errors.game_number as string}
+                    sx={{ mb: 2 }}
+                  />
                   <Typography variant="caption" color="text.secondary" display="block">
-                    Game numbers are automatically calculated based on existing matches between these teams in the same 8-hour window.
+                    Enter the game number for this match (e.g., 1 for first game, 2 for second game, etc.)
                   </Typography>
               </Grid>
               <Grid item xs={12}>

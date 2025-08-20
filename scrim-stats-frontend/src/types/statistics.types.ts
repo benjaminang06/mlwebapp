@@ -3,7 +3,7 @@ import { Player } from './player.types';
 import { Team } from './team.types';
 
 export interface HeroPickStats {
-  hero_id: number;
+  id: number;
   hero_name: string;
   picks: number;
   wins: number;

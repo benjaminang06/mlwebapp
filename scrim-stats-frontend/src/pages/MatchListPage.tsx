@@ -32,7 +32,13 @@ import {
   Tooltip,
   Container,
   Pagination,
-  TablePagination
+  TablePagination,
+  Fade,
+  Divider,
+  Badge,
+  Collapse,
+  Button,
+  Zoom
 } from '@mui/material';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import SportsEsportsIcon from '@mui/icons-material/SportsEsports';
@@ -47,6 +53,7 @@ import ViewListIcon from '@mui/icons-material/ViewList';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import ScrimGroupList from '../components/match/ScrimGroupList';
 import { formatDate, isSameDay, isThisWeek, isThisMonth } from '../utils/dateUtils';
+import { PageLayout, ErrorBoundary, SkeletonLoader, PageLoader } from '../components/common';
 
 // Styled tabs for better visibility
 const StyledTabs = styled(Tabs)(({ theme }) => ({
@@ -64,6 +71,54 @@ const StyledTab = styled(Tab)(({ theme }) => ({
   marginRight: theme.spacing(1),
   '&.Mui-selected': {
     fontWeight: theme.typography.fontWeightMedium,
+  },
+}));
+
+// Styled card for match items with consistent design language
+const MatchCard = styled(Card)(({ theme }) => ({
+  transition: 'all 0.2s ease-in-out',
+  borderRadius: theme.shape.borderRadius,
+  overflow: 'hidden',
+  height: '100%',
+  display: 'flex',
+  flexDirection: 'column',
+  border: `1px solid ${theme.palette.divider}`,
+  backgroundColor: theme.palette.background.paper,
+  '&:hover': {
+    transform: 'translateY(-4px)',
+    boxShadow: theme.shadows[4],
+    borderColor: theme.palette.secondary.main,
+  },
+}));
+
+// Styled Paper component with proper dark theme colors
+const StyledPaper = styled(Paper)(({ theme }) => ({
+  backgroundColor: theme.palette.background.paper,
+  color: theme.palette.text.primary,
+  borderRadius: theme.shape.borderRadius,
+  '& .MuiOutlinedInput-root': {
+    backgroundColor: theme.palette.background.paper,
+  },
+  '& .MuiInputLabel-root': {
+    color: theme.palette.text.secondary,
+  },
+  '& .MuiSelect-select': {
+    color: theme.palette.text.primary,
+  },
+}));
+
+// Enhance toggle button styling
+const StyledToggleButton = styled(ToggleButton)(({ theme }) => ({
+  border: `1px solid ${theme.palette.divider}`,
+  color: theme.palette.text.primary,
+  backgroundColor: theme.palette.background.paper,
+  '&.Mui-selected': {
+    backgroundColor: 'rgba(0, 230, 204, 0.12)',
+    borderColor: theme.palette.secondary.main,
+    color: theme.palette.secondary.main,
+  },
+  '&:hover': {
+    backgroundColor: 'rgba(0, 230, 204, 0.05)',
   },
 }));
 
@@ -432,358 +487,531 @@ const MatchListPage: React.FC = () => {
     }
   }, [loading, loadingGroups, scrimGroups.length]);
 
-  // Add pagination handlers
-  const handleChangePage = useCallback((event: unknown, newPage: number) => {
-    setPage(newPage);
-  }, []);
-  
-  const handleChangeRowsPerPage = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    setRowsPerPage(parseInt(event.target.value, 10));
-    setPage(0); // Reset to first page when changing rows per page
-  }, []);
-  
-  // Calculate paginated matches for the current view
-  const paginatedMatches = useMemo(() => {
-    // Only paginate in individual view mode
-    if (viewMode !== 'individual') return filteredMatches;
+  // Reset all filters
+  const resetFilters = () => {
+    setTypeFilter('');
+    setOutcomeFilter('');
+    setTeamFilter('');
+    setDateFilter('all');
+    // Don't reset ownership filter as it's the main tab view
     
-    const startIndex = page * rowsPerPage;
-    return filteredMatches.slice(startIndex, startIndex + rowsPerPage);
-  }, [filteredMatches, page, rowsPerPage, viewMode]);
+    // Reapply just the ownership filter
+    let newFiltered = [...matches];
+    if (ownershipFilter === 'our') {
+      newFiltered = newFiltered.filter(match => match.our_team_details !== null);
+    } else if (ownershipFilter === 'external') {
+      newFiltered = newFiltered.filter(match => match.our_team_details === null);
+    }
+    setFilteredMatches(newFiltered);
+    setPage(0); // Reset to first page
+  };
+  
+  // Handle pagination
+  const handleChangePage = (
+    event: React.MouseEvent<HTMLButtonElement> | null,
+    newPage: number,
+  ) => {
+    setPage(newPage);
+  };
 
-  return (
-    <Container maxWidth="xl" sx={{ mt: 4, mb: 8 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h4">Match History</Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center' }}>
-          {/* View Mode Toggle */}
-          <ToggleButtonGroup
-            value={viewMode}
-            exclusive
-            onChange={handleViewModeChange}
-            aria-label="view mode"
-            size="small"
-            sx={{ mr: 2 }}
-          >
-            <ToggleButton value="group" aria-label="scrim group view">
-              <Tooltip title="Scrim Group View">
-                <ViewModuleIcon />
-              </Tooltip>
-            </ToggleButton>
-            <ToggleButton value="individual" aria-label="individual match view">
-              <Tooltip title="Individual Match View">
-                <ViewListIcon />
-              </Tooltip>
-            </ToggleButton>
-          </ToggleButtonGroup>
+  const handleChangeRowsPerPage = (
+    event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+  ) => {
+    setRowsPerPage(parseInt(event.target.value, 10));
+    setPage(0);
+  };
+  
+  // Get pagination info
+  const paginatedMatches = useMemo(() => {
+    const start = page * rowsPerPage;
+    return filteredMatches.slice(start, start + rowsPerPage);
+  }, [filteredMatches, page, rowsPerPage]);
+  
+  // Active filters count for badge
+  const activeFiltersCount = [
+    typeFilter && typeFilter !== 'all',
+    outcomeFilter && outcomeFilter !== 'all',
+    teamFilter && teamFilter !== 'all',
+    dateFilter && dateFilter !== 'all'
+  ].filter(Boolean).length;
+
+  // Render the individual match card
+  const renderMatchCard = (match: Match) => {
+    const dateObj = new Date(match.match_date);
+    const isOurMatch = match.our_team_details !== null;
+    
+    // Fix type comparisons for match_outcome
+    const isVictory = isOurMatch && match.match_outcome === 'VICTORY';
+    // For DRAW comparison, check if match_outcome is not VICTORY or DEFEAT
+    const isDraw = isOurMatch && match.match_outcome !== 'VICTORY' && match.match_outcome !== 'DEFEAT';
+    
+    // Get team names for display
+    const blueTeamName = match.blue_side_team_details?.team_name || 'Blue Team';
+    const redTeamName = match.red_side_team_details?.team_name || 'Red Team';
+    
+    // Extract score if available
+    let blueScore = 0;
+    let redScore = 0;
+    
+    if (match.score_details) {
+      try {
+        // Try parsing as JSON if it's a string
+        const scoreDetails = typeof match.score_details === 'string'
+          ? JSON.parse(match.score_details)
+          : match.score_details;
           
-          {/* Filter Button */}
-          <IconButton 
-            color={showFilters ? "primary" : "default"} 
-            onClick={() => setShowFilters(!showFilters)}
-          >
-            <FilterAltIcon />
-          </IconButton>
-        </Box>
-      </Box>
-      
-      {/* Filter Controls */}
-      {showFilters && (
-        <Paper sx={{ p: 2, mb: 3 }}>
-          <Grid container spacing={2} alignItems="center">
-            {/* Filter Tabs */}
-            <Grid item xs={12}>
-              <StyledTabs 
-                value={ownershipFilter} 
-                onChange={handleTabChange}
-                aria-label="match filter tabs"
-              >
-                <StyledTab 
-                  value="our" 
-                  label={
-                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <GroupIcon sx={{ mr: 1 }} />
-                      Our Matches ({ourMatchesCount})
-                    </Box>
-                  } 
-                />
-                <StyledTab 
-                  value="external" 
-                  label={
-                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <PublicIcon sx={{ mr: 1 }} />
-                      External Matches ({externalMatchesCount})
-                    </Box>
-                  } 
-                />
-                <StyledTab 
-                  value="all" 
-                  label={
-                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <AllInclusiveIcon sx={{ mr: 1 }} />
-                      All Matches ({matches.length})
-                    </Box>
-                  } 
-                />
-              </StyledTabs>
-            </Grid>
+        blueScore = scoreDetails.blue_score || 0;
+        redScore = scoreDetails.red_score || 0;
+      } catch (e) {
+        console.error('Error parsing score details:', e);
+      }
+    }
+    
+    return (
+      <Fade in={true} timeout={300}>
+        <Grid item xs={12} sm={6} md={viewMode === 'individual' ? 4 : 6} key={match.match_id}>
+          <MatchCard sx={{ 
+            borderLeft: isOurMatch ? 
+              (isVictory ? '4px solid #4ADE80' : isDraw ? '4px solid #FFB946' : '4px solid #FF5252') : 
+              undefined 
+          }}>
+            <Box sx={{ 
+              bgcolor: theme.palette.primary.dark,
+              color: '#fff',
+              p: 1.5,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                {/* Fix type comparison for scrim_type */}
+                {match.scrim_type === 'TOURNAMENT' && <TournamentIcon sx={{ mr: 1 }} />}
+                {match.scrim_type === 'SCRIMMAGE' && <SportsEsportsIcon sx={{ mr: 1 }} />}
+                {match.scrim_type === 'RANKED' && <RankedIcon sx={{ mr: 1 }} />}
+                <Typography variant="subtitle1" fontWeight="medium">
+                  {match.scrim_type === 'TOURNAMENT' ? 'Tournament' : 
+                    match.scrim_type === 'SCRIMMAGE' ? 'Scrim' : 
+                    match.scrim_type === 'RANKED' ? 'Ranked' : 
+                    'Match'}
+                </Typography>
+              </Box>
+              <Typography variant="body2">
+                {/* Fix date formatting */}
+                {formatDate(match.match_date)}
+              </Typography>
+            </Box>
             
-            {/* Type Filter */}
-            <Grid item xs={12} md={3}>
-              <FormControl fullWidth>
-                <InputLabel id="type-filter-label">Match Type</InputLabel>
-                <Select
-                  labelId="type-filter-label"
-                  id="type-filter"
-                  value={typeFilter}
-                  onChange={handleTypeFilterChange}
-                  label="Match Type"
-                >
-                  <MenuItem value="">All Types</MenuItem>
-                  <MenuItem value="SCRIMMAGE">Scrimmage</MenuItem>
-                  <MenuItem value="TOURNAMENT">Tournament</MenuItem>
-                  <MenuItem value="RANKED">Ranked</MenuItem>
-                </Select>
-              </FormControl>
-            </Grid>
-            
-            {/* Outcome Filter */}
-            <Grid item xs={12} md={3}>
-              <FormControl fullWidth>
-                <InputLabel id="outcome-filter-label">Outcome</InputLabel>
-                <Select
-                  labelId="outcome-filter-label"
-                  id="outcome-filter"
-                  value={outcomeFilter}
-                  onChange={handleOutcomeFilterChange}
-                  label="Outcome"
-                >
-                  <MenuItem value="">All Outcomes</MenuItem>
-                  <MenuItem value="VICTORY">Victory</MenuItem>
-                  <MenuItem value="DEFEAT">Defeat</MenuItem>
-                </Select>
-              </FormControl>
-            </Grid>
-            
-            {/* Team Filter */}
-            <Grid item xs={12} md={3}>
-              <FormControl fullWidth>
-                <InputLabel id="team-filter-label">Team</InputLabel>
-                <Select
-                  labelId="team-filter-label"
-                  id="team-filter"
-                  value={teamFilter}
-                  onChange={handleTeamFilterChange}
-                  label="Team"
-                  input={<OutlinedInput />}
-                >
-                  <MenuItem value="">All Teams</MenuItem>
-                  {teams.length > 0 ? (
-                    teams.map(team => (
-                      <MenuItem 
-                        key={team.value} 
-                        value={team.value}
-                      >
-                        {team.label}
-                      </MenuItem>
-                    ))
-                  ) : (
-                    <MenuItem disabled>No teams available</MenuItem>
-                  )}
-                </Select>
-              </FormControl>
-            </Grid>
-            
-            {/* Date Filter */}
-            <Grid item xs={12} md={2}>
-              <FormControl fullWidth>
-                <InputLabel id="date-filter-label">Time Period</InputLabel>
-                <Select
-                  labelId="date-filter-label"
-                  id="date-filter"
-                  value={dateFilter}
-                  onChange={handleDateFilterChange}
-                  label="Time Period"
-                >
-                  <MenuItem value="all">All Time</MenuItem>
-                  <MenuItem value="today">Today</MenuItem>
-                  <MenuItem value="week">Past Week</MenuItem>
-                  <MenuItem value="month">Past Month</MenuItem>
-                  <MenuItem value="year">Past Year</MenuItem>
-                </Select>
-              </FormControl>
-            </Grid>
-            
-            {/* Clear Filters Button */}
-            <Grid item xs={12} md={1} sx={{ display: 'flex', justifyContent: 'center' }}>
-              <IconButton onClick={clearFilters} color="primary" title="Clear Filters">
-                <ClearIcon />
-              </IconButton>
-            </Grid>
-          </Grid>
-        </Paper>
-      )}
-      
-      {!loading && filteredMatches.length === 0 && (
-        <Alert severity="info">No matches found with the selected filters.</Alert>
-      )}
-
-      {/* Match List */}
-      {viewMode === 'group' ? (
-        <ScrimGroupList
-          scrimGroups={scrimGroups}
-          matches={filteredMatches}
-          loading={loading || loadingGroups}
-          isOurTeamFilter={ownershipFilter === 'our'}
-        />
-      ) : (
-        <>
-          <Grid container spacing={2}>
-            {paginatedMatches.map((match) => {
-              const { blueTeam, redTeam } = getTeamDisplay(match);
-              
-              // Determine result for styling - only for our matches
-              const isOurMatch = match.our_team_details !== null;
-              const isVictory = isOurMatch && match.match_outcome === 'VICTORY';
-              const isDefeat = isOurMatch && match.match_outcome === 'DEFEAT';
-              
-              return (
-                <Grid item xs={12} key={match.match_id}>
-                  <Card 
-                    component={Link} 
-                    to={`/matches/${match.match_id}`}
+            <CardContent sx={{ p: 2, flex: 1, display: 'flex', flexDirection: 'column' }}>
+              <Box sx={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'center',
+                mb: 2
+              }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', flex: 1 }}>
+                  <Box 
                     sx={{ 
-                      textDecoration: 'none',
-                      display: 'block',
-                      transition: 'transform 0.2s',
-                      borderLeft: isOurMatch ? 
-                        (isVictory ? '4px solid green' : isDefeat ? '4px solid red' : 'none') : 
-                        'none',
-                      '&:hover': {
-                        transform: 'translateY(-3px)',
-                        boxShadow: 3
-                      }
+                      width: 24, 
+                      height: 24, 
+                      bgcolor: '#1A73E8', 
+                      borderRadius: '50%',
+                      mr: 1.5,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#fff',
+                      fontSize: '0.75rem',
+                      fontWeight: 'bold'
                     }}
                   >
-                    <CardContent>
-                      <Grid container alignItems="center" spacing={2}>
-                        {/* Left: Match info */}
-                        <Grid item xs={12} md={3}>
-                          <Stack spacing={1}>
-                            <Typography variant="body2" color="text.secondary">
-                              {formatDate(match.match_date)}
-                            </Typography>
-                            <Stack direction="row" spacing={1} alignItems="center">
-                              {getMatchTypeIcon(match.scrim_type)}
-                              <Typography variant="body1">
-                                {match.scrim_type.charAt(0) + match.scrim_type.slice(1).toLowerCase()}
-                              </Typography>
-                            </Stack>
-                            {match.match_duration && (
-                              <Typography variant="body2" color="text.secondary">
-                                Duration: {formatDuration(match.match_duration)}
-                              </Typography>
-                            )}
-                          </Stack>
-                        </Grid>
-
-                        {/* Middle: Teams */}
-                        <Grid item xs={12} md={6}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Typography 
-                              variant="body1" 
-                              fontWeight={match.winning_team === match.blue_side_team ? "bold" : "normal"} 
-                              textAlign="right" 
-                              sx={{ 
-                                flex: 1,
-                                color: match.winning_team === match.blue_side_team ? 'success.main' : 'text.primary'
-                              }}
-                            >
-                              {blueTeam}
-                            </Typography>
-                            <Box 
-                              sx={{ 
-                                mx: 2, 
-                                px: 2, 
-                                py: 0.5, 
-                                borderRadius: 1, 
-                                bgcolor: 'grey.100',
-                                display: 'flex',
-                                alignItems: 'center',
-                                minWidth: '70px',
-                                justifyContent: 'center'
-                              }}
-                            >
-                              {match.score_details ? (
-                                <Typography variant="body2" fontWeight="bold">
-                                  {match.score_details.blue_side_score || 0} - {match.score_details.red_side_score || 0}
-                                </Typography>
-                              ) : (
-                                <Typography variant="body2" fontWeight="bold">
-                                  VS
-                                </Typography>
-                              )}
-                            </Box>
-                            <Typography 
-                              variant="body1" 
-                              fontWeight={match.winning_team === match.red_side_team ? "bold" : "normal"} 
-                              textAlign="left" 
-                              sx={{ 
-                                flex: 1,
-                                color: match.winning_team === match.red_side_team ? 'success.main' : 'text.primary'
-                              }}
-                            >
-                              {redTeam}
-                            </Typography>
-                          </Box>
-                          {/* Add score explanation if score exists */}
-                          {match.score_details && match.score_details.blue_side_score !== undefined && (
-                            <Typography 
-                              variant="caption" 
-                              align="center" 
-                              display="block" 
-                              sx={{ mt: 0.5, color: 'text.secondary' }}
-                            >
-                              Score based on total kills
-                            </Typography>
-                          )}
-                        </Grid>
-
-                        {/* Right: Outcome */}
-                        <Grid item xs={12} md={3} sx={{ textAlign: 'right' }}>
-                          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                            {getOutcomeChip(match)}
-                            <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
-                              Game #{match.game_number}
-                            </Typography>
-                          </Box>
-                        </Grid>
-                      </Grid>
-                    </CardContent>
-                  </Card>
+                    B
+                  </Box>
+                  <Typography 
+                    variant="body1" 
+                    fontWeight="medium"
+                    sx={{ 
+                      color: isOurMatch && match.our_team_details?.team_id === match.blue_side_team ? 
+                        theme.palette.primary.main : 'inherit',
+                      maxWidth: '80%',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {blueTeamName}
+                  </Typography>
+                </Box>
+                <Typography variant="h6" fontWeight="bold">
+                  {blueScore}
+                </Typography>
+              </Box>
+              
+              <Box sx={{ 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'center',
+                mb: 2
+              }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', flex: 1 }}>
+                  <Box 
+                    sx={{ 
+                      width: 24, 
+                      height: 24, 
+                      bgcolor: '#E53935', 
+                      borderRadius: '50%',
+                      mr: 1.5,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#fff',
+                      fontSize: '0.75rem',
+                      fontWeight: 'bold'
+                    }}
+                  >
+                    R
+                  </Box>
+                  <Typography 
+                    variant="body1" 
+                    fontWeight="medium"
+                    sx={{ 
+                      color: isOurMatch && match.our_team_details?.team_id === match.red_side_team ? 
+                        theme.palette.primary.main : 'inherit',
+                      maxWidth: '80%',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {redTeamName}
+                  </Typography>
+                </Box>
+                <Typography variant="h6" fontWeight="bold">
+                  {redScore}
+                </Typography>
+              </Box>
+              
+              <Box sx={{ mt: 'auto', pt: 2, borderTop: `1px solid ${theme.palette.divider}` }}>
+                <Grid container spacing={1}>
+                  <Grid item xs={6}>
+                    <Typography variant="body2" color="text.secondary">
+                      Duration:
+                    </Typography>
+                    <Typography variant="body2">
+                      {formatDuration(match.match_duration)}
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={6} sx={{ textAlign: 'right' }}>
+                    <Typography variant="body2" color="text.secondary">
+                      Outcome:
+                    </Typography>
+                    <Chip
+                      size="small"
+                      label={match.match_outcome}
+                      sx={{
+                        bgcolor: 
+                          match.match_outcome === 'VICTORY' ? 'rgba(74, 222, 128, 0.1)' :
+                          match.match_outcome === 'DEFEAT' ? 'rgba(255, 82, 82, 0.1)' :
+                          'rgba(255, 185, 70, 0.1)',
+                        color: 
+                          match.match_outcome === 'VICTORY' ? '#2E7D32' :
+                          match.match_outcome === 'DEFEAT' ? '#D32F2F' :
+                          '#ED6C02',
+                        fontWeight: 'medium',
+                      }}
+                    />
+                  </Grid>
                 </Grid>
-              );
-            })}
-          </Grid>
-          
-          {/* Pagination Controls */}
-          {filteredMatches.length > 0 && (
-            <Box sx={{ display: 'flex', justifyContent: 'center', mt: 3 }}>
-              <TablePagination
-                component="div"
-                count={filteredMatches.length}
-                page={page}
-                onPageChange={handleChangePage}
-                rowsPerPage={rowsPerPage}
-                onRowsPerPageChange={handleChangeRowsPerPage}
-                rowsPerPageOptions={[5, 10, 25, 50]}
-                labelRowsPerPage="Matches per page:"
-              />
+              </Box>
+              
+              <Button 
+                component={Link} 
+                to={`/matches/${match.match_id}`}
+                variant="outlined"
+                color="secondary"
+                size="small"
+                sx={{ 
+                  mt: 2,
+                  alignSelf: 'center',
+                  width: '100%',
+                  borderRadius: '4px'
+                }}
+              >
+                View Details
+              </Button>
+            </CardContent>
+          </MatchCard>
+        </Grid>
+      </Fade>
+    );
+  };
+
+  return (
+    <ErrorBoundary>
+      <PageLayout 
+        title="Match History" 
+        maxWidth="lg"
+        variant="elevated"
+      >
+        <Container 
+          sx={{ 
+            py: 2,
+            backgroundColor: 'transparent',
+          }}
+        >
+          {/* View Mode Toggle */}
+          <Box 
+            sx={{ 
+              display: 'flex', 
+              justifyContent: 'space-between', 
+              alignItems: 'center',
+              mb: 3,
+            }}
+          >
+            <Typography 
+              variant="h6" 
+              sx={{ 
+                fontWeight: 'medium',
+                color: theme.palette.text.primary,
+              }}
+            >
+              {loading ? (
+                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                  <CircularProgress size={20} sx={{ mr: 1 }} />
+                  Loading matches...
+                </Box>
+              ) : (
+                `${filteredMatches.length} match${filteredMatches.length !== 1 ? 'es' : ''} found`
+              )}
+            </Typography>
+            
+            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+              <IconButton
+                onClick={() => setShowFilters(!showFilters)}
+                color="primary"
+                sx={{ mr: 2 }}
+                aria-label="Toggle filters"
+              >
+                <Badge color="secondary" variant="dot" invisible={!activeFiltersCount}>
+                  <FilterAltIcon />
+                </Badge>
+              </IconButton>
+              
+              <ToggleButtonGroup
+                value={viewMode}
+                exclusive
+                onChange={handleViewModeChange}
+                aria-label="view mode"
+                size="small"
+              >
+                <StyledToggleButton value="group" aria-label="group view">
+                  <Tooltip title="Group View">
+                    <ViewModuleIcon />
+                  </Tooltip>
+                </StyledToggleButton>
+                <StyledToggleButton value="individual" aria-label="individual view">
+                  <Tooltip title="Individual View">
+                    <ViewListIcon />
+                  </Tooltip>
+                </StyledToggleButton>
+              </ToggleButtonGroup>
             </Box>
+          </Box>
+          
+          {showFilters && (
+            <StyledPaper sx={{ p: 2, mb: 3 }}>
+              <Grid container spacing={2} alignItems="center">
+                {/* Filter Tabs */}
+                <Grid item xs={12}>
+                  <StyledTabs 
+                    value={ownershipFilter} 
+                    onChange={handleTabChange}
+                    aria-label="match filter tabs"
+                  >
+                    <StyledTab 
+                      value="our" 
+                      label={
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <GroupIcon sx={{ mr: 1 }} />
+                          Our Matches ({ourMatchesCount})
+                        </Box>
+                      } 
+                    />
+                    <StyledTab 
+                      value="external" 
+                      label={
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <PublicIcon sx={{ mr: 1 }} />
+                          External Matches ({externalMatchesCount})
+                        </Box>
+                      } 
+                    />
+                    <StyledTab 
+                      value="all" 
+                      label={
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <AllInclusiveIcon sx={{ mr: 1 }} />
+                          All Matches ({matches.length})
+                        </Box>
+                      } 
+                    />
+                  </StyledTabs>
+                </Grid>
+                
+                {/* Type Filter */}
+                <Grid item xs={12} md={3}>
+                  <FormControl fullWidth>
+                    <InputLabel id="type-filter-label">Match Type</InputLabel>
+                    <Select
+                      labelId="type-filter-label"
+                      id="type-filter"
+                      value={typeFilter}
+                      onChange={handleTypeFilterChange}
+                      label="Match Type"
+                    >
+                      <MenuItem value="">All Types</MenuItem>
+                      <MenuItem value="SCRIMMAGE">Scrimmage</MenuItem>
+                      <MenuItem value="TOURNAMENT">Tournament</MenuItem>
+                      <MenuItem value="RANKED">Ranked</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                
+                {/* Outcome Filter */}
+                <Grid item xs={12} md={3}>
+                  <FormControl fullWidth>
+                    <InputLabel id="outcome-filter-label">Outcome</InputLabel>
+                    <Select
+                      labelId="outcome-filter-label"
+                      id="outcome-filter"
+                      value={outcomeFilter}
+                      onChange={handleOutcomeFilterChange}
+                      label="Outcome"
+                    >
+                      <MenuItem value="">All Outcomes</MenuItem>
+                      <MenuItem value="VICTORY">Victory</MenuItem>
+                      <MenuItem value="DEFEAT">Defeat</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                
+                {/* Team Filter */}
+                <Grid item xs={12} md={3}>
+                  <FormControl fullWidth>
+                    <InputLabel id="team-filter-label">Team</InputLabel>
+                    <Select
+                      labelId="team-filter-label"
+                      id="team-filter"
+                      value={teamFilter}
+                      onChange={handleTeamFilterChange}
+                      label="Team"
+                      input={<OutlinedInput />}
+                    >
+                      <MenuItem value="">All Teams</MenuItem>
+                      {teams.length > 0 ? (
+                        teams.map(team => (
+                          <MenuItem 
+                            key={team.value} 
+                            value={team.value}
+                          >
+                            {team.label}
+                          </MenuItem>
+                        ))
+                      ) : (
+                        <MenuItem disabled>No teams available</MenuItem>
+                      )}
+                    </Select>
+                  </FormControl>
+                </Grid>
+                
+                {/* Date Filter */}
+                <Grid item xs={12} md={2}>
+                  <FormControl fullWidth>
+                    <InputLabel id="date-filter-label">Time Period</InputLabel>
+                    <Select
+                      labelId="date-filter-label"
+                      id="date-filter"
+                      value={dateFilter}
+                      onChange={handleDateFilterChange}
+                      label="Time Period"
+                    >
+                      <MenuItem value="all">All Time</MenuItem>
+                      <MenuItem value="today">Today</MenuItem>
+                      <MenuItem value="week">Past Week</MenuItem>
+                      <MenuItem value="month">Past Month</MenuItem>
+                      <MenuItem value="year">Past Year</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Grid>
+                
+                {/* Clear Filters Button */}
+                <Grid item xs={12} md={1} sx={{ display: 'flex', justifyContent: 'center' }}>
+                  <IconButton onClick={clearFilters} color="primary" title="Clear Filters">
+                    <ClearIcon />
+                  </IconButton>
+                </Grid>
+              </Grid>
+            </StyledPaper>
           )}
-        </>
-      )}
-    </Container>
+          
+          {!loading && filteredMatches.length === 0 && (
+            <Alert severity="info" sx={{ backgroundColor: 'rgba(33, 150, 243, 0.1)', color: theme.palette.info.main }}>
+              No matches found with the selected filters.
+            </Alert>
+          )}
+
+          {/* Match List */}
+          {loading ? (
+            <PageLoader message="Loading matches..." />
+          ) : viewMode === 'group' ? (
+            <ScrimGroupList
+              scrimGroups={scrimGroups}
+              matches={filteredMatches}
+              loading={loading || loadingGroups}
+              isOurTeamFilter={ownershipFilter === 'our'}
+            />
+          ) : (
+            <>
+              <Grid container spacing={2}>
+                {paginatedMatches.map((match) => {
+                  // Determine result for styling - only for our matches
+                  const isOurMatch = match.our_team_details !== null;
+                  const isVictory = isOurMatch && match.match_outcome === 'VICTORY';
+                  const isDefeat = isOurMatch && match.match_outcome === 'DEFEAT';
+                  
+                  return renderMatchCard(match);
+                })}
+              </Grid>
+              
+              {/* Pagination Controls */}
+              {filteredMatches.length > 0 && (
+                <Box sx={{ 
+                  display: 'flex', 
+                  justifyContent: 'center', 
+                  mt: 3,
+                  '& .MuiTablePagination-root': {
+                    color: theme.palette.text.primary,
+                  },
+                  '& .MuiTablePagination-selectIcon': {
+                    color: theme.palette.text.secondary,
+                  }
+                }}>
+                  <TablePagination
+                    component="div"
+                    count={filteredMatches.length}
+                    page={page}
+                    onPageChange={handleChangePage}
+                    rowsPerPage={rowsPerPage}
+                    onRowsPerPageChange={handleChangeRowsPerPage}
+                    rowsPerPageOptions={[5, 10, 25, 50]}
+                    labelRowsPerPage="Matches per page:"
+                  />
+                </Box>
+              )}
+            </>
+          )}
+        </Container>
+      </PageLayout>
+    </ErrorBoundary>
   );
 };
 

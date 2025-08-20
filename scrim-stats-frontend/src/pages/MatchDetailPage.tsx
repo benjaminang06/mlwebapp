@@ -55,6 +55,7 @@ const MatchDetailPage: React.FC = () => {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [editedMatch, setEditedMatch] = useState<Partial<Match> | null>(null);
   const [editedPlayerStats, setEditedPlayerStats] = useState<PlayerMatchStat[]>([]);
+  const [showGuides, setShowGuides] = useState<boolean>(false);
 
   useEffect(() => {
     const fetchMatchDetails = async () => {
@@ -476,224 +477,221 @@ const MatchDetailPage: React.FC = () => {
           
           {/* Player Statistics Section */}
           <Paper elevation={3} sx={{ p: 3 }}>
-            <Typography variant="h5" gutterBottom>
-              Player Statistics
-            </Typography>
-            <Divider sx={{ mb: 3 }} />
-            
-            {statsLoading ? (
-              <Box sx={{ display: 'flex', justifyContent: 'center', my: 3 }}>
-                <CircularProgress />
-              </Box>
-            ) : statsError ? (
-              <Alert severity="error" sx={{ my: 2 }}>
-                {statsError}
-              </Alert>
-            ) : (
-              <Box>
-                {/* Blue Side Team Stats */}
-                <Typography variant="h6" sx={{ mb: 1 }}>
-                  {match.blue_side_team_details?.team_name || 'Blue Side'} (Blue Side)
-                </Typography>
-                <TableContainer component={Paper} sx={{ mb: 4 }}>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Player</TableCell>
-                        <TableCell>Role</TableCell>
-                        <TableCell>Hero</TableCell>
-                        <TableCell>KDA</TableCell>
-                        {editMode && (
-                          <>
-                            <TableCell>Kills</TableCell>
-                            <TableCell>Deaths</TableCell>
-                            <TableCell>Assists</TableCell>
-                            <TableCell>Damage Dealt</TableCell>
-                            <TableCell>Damage Taken</TableCell>
-                          </>
-                        )}
-                        {!editMode && (
-                          <>
-                            <TableCell>Damage Dealt</TableCell>
-                            <TableCell>Gold</TableCell>
-                            <TableCell>Notes</TableCell>
-                          </>
-                        )}
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {editMode ? 
-                        (editedPlayerStats.filter(stat => stat.is_blue_side).map(stat => (
-                          <TableRow key={stat.stats_id}>
-                            <TableCell>{stat.player_details?.current_ign || stat.ign}</TableCell>
-                            <TableCell>{stat.role_played || ''}</TableCell>
-                            <TableCell>{getHeroName(stat)}</TableCell>
-                            <TableCell>{formatKDA(stat)}</TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.kills}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'kills')}
-                                inputProps={{ min: 0 }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.deaths}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'deaths')}
-                                inputProps={{ min: 0 }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.assists}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'assists')}
-                                inputProps={{ min: 0 }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.damage_dealt || 0}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'damage_dealt')}
-                                inputProps={{ min: 0 }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.damage_taken || 0}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'damage_taken')}
-                                inputProps={{ min: 0 }}
-                              />
-                            </TableCell>
-                          </TableRow>
-                        ))) : 
-                        (blueTeamStats.map(stat => (
-                          <TableRow key={stat.stats_id}>
-                            <TableCell>{stat.player_details?.current_ign || stat.ign}</TableCell>
-                            <TableCell>{stat.role_played || ''}</TableCell>
-                            <TableCell>{getHeroName(stat)}</TableCell>
-                            <TableCell>{formatKDA(stat)} ({calculateKDA(stat)})</TableCell>
-                            <TableCell>{stat.damage_dealt || 'N/A'}</TableCell>
-                            <TableCell>{stat.gold_earned || 'N/A'}</TableCell>
-                            <TableCell>{stat.player_notes || '-'}</TableCell>
-                          </TableRow>
-                        )))
-                      }
-                    </TableBody>
-                  </Table>
-                </TableContainer>
+            <Box sx={{ mb: 4 }}>
+              <Typography variant="h5" gutterBottom sx={{ 
+                color: '#ffffff',
+                fontWeight: 'medium',
+                borderBottom: '1px solid #333333',
+                pb: 1,
+                mt: 4
+              }}>
+                Player Statistics
+              </Typography>
+              {process.env.NODE_ENV === 'development' && (
+                <Button 
+                  size="small" 
+                  variant="outlined" 
+                  onClick={() => setShowGuides(!showGuides)}
+                  sx={{ mb: 2 }}
+                >
+                  {showGuides ? 'Hide' : 'Show'} Column Guides
+                </Button>
+              )}
+            </Box>
 
-                {/* Red Side Team Stats */}
-                <Typography variant="h6" sx={{ mb: 1 }}>
-                  {match.red_side_team_details?.team_name || 'Red Side'} (Red Side)
+            {/* Replace the two separate table boxes with one container that has guides */}
+            <Box sx={{ 
+              position: 'relative', 
+              mb: 4,
+              overflow: 'hidden',
+              backgroundColor: '#121212',
+              borderRadius: 1
+            }}>
+              {/* Column guides - only visible when showGuides is true */}
+              {showGuides && (
+                <>
+                  <Box sx={{ 
+                    position: 'absolute', 
+                    left: 140, 
+                    top: 0, 
+                    bottom: 0, 
+                    width: 1, 
+                    backgroundColor: 'rgba(0, 255, 0, 0.3)',
+                    zIndex: 10
+                  }} />
+                  <Box sx={{ 
+                    position: 'absolute', 
+                    left: 240, 
+                    top: 0, 
+                    bottom: 0, 
+                    width: 1, 
+                    backgroundColor: 'rgba(0, 255, 0, 0.3)',
+                    zIndex: 10
+                  }} />
+                  <Box sx={{ 
+                    position: 'absolute', 
+                    left: 340, 
+                    top: 0, 
+                    bottom: 0, 
+                    width: 1, 
+                    backgroundColor: 'rgba(0, 255, 0, 0.3)',
+                    zIndex: 10
+                  }} />
+                  <Box sx={{ 
+                    position: 'absolute', 
+                    left: 410, 
+                    top: 0, 
+                    bottom: 0, 
+                    width: 1, 
+                    backgroundColor: 'rgba(0, 255, 0, 0.3)',
+                    zIndex: 10
+                  }} />
+                  <Box sx={{ 
+                    position: 'absolute', 
+                    left: 510, 
+                    top: 0, 
+                    bottom: 0, 
+                    width: 1, 
+                    backgroundColor: 'rgba(0, 255, 0, 0.3)',
+                    zIndex: 10
+                  }} />
+                  <Box sx={{ 
+                    position: 'absolute', 
+                    left: 610, 
+                    top: 0, 
+                    bottom: 0, 
+                    width: 1, 
+                    backgroundColor: 'rgba(0, 255, 0, 0.3)',
+                    zIndex: 10
+                  }} />
+                  <Box sx={{ 
+                    position: 'absolute', 
+                    left: 710, 
+                    top: 0, 
+                    bottom: 0, 
+                    width: 1, 
+                    backgroundColor: 'rgba(0, 255, 0, 0.3)',
+                    zIndex: 10
+                  }} />
+                  <Box sx={{ 
+                    position: 'absolute', 
+                    left: 780, 
+                    top: 0, 
+                    bottom: 0, 
+                    width: 1, 
+                    backgroundColor: 'rgba(0, 255, 0, 0.3)',
+                    zIndex: 10
+                  }} />
+                </>
+              )}
+
+              {/* Blue team table */}
+              <Box>
+                <Typography variant="h6" gutterBottom sx={{ 
+                  color: '#ffffff',
+                  borderBottom: '1px solid #333333',
+                  pb: 1,
+                  px: 2,
+                  pt: 2
+                }}>
+                  Blue Side Team Statistics
                 </Typography>
-                <TableContainer component={Paper}>
-                  <Table size="small">
+                <TableContainer sx={{ width: '100%', overflow: 'auto', backgroundColor: '#121212' }}>
+                  <Table sx={{ tableLayout: 'fixed', width: '100%' }}>
                     <TableHead>
                       <TableRow>
-                        <TableCell>Player</TableCell>
-                        <TableCell>Role</TableCell>
-                        <TableCell>Hero</TableCell>
-                        <TableCell>KDA</TableCell>
-                        {editMode && (
-                          <>
-                            <TableCell>Kills</TableCell>
-                            <TableCell>Deaths</TableCell>
-                            <TableCell>Assists</TableCell>
-                            <TableCell>Damage Dealt</TableCell>
-                            <TableCell>Damage Taken</TableCell>
-                          </>
-                        )}
-                        {!editMode && (
-                          <>
-                            <TableCell>Damage Dealt</TableCell>
-                            <TableCell>Gold</TableCell>
-                            <TableCell>Notes</TableCell>
-                          </>
-                        )}
+                        <TableCell width="140px">Player</TableCell>
+                        <TableCell width="100px" align="center">Role</TableCell>
+                        <TableCell width="100px" align="center">Hero</TableCell>
+                        <TableCell width="70px" align="center">KDA</TableCell>
+                        <TableCell width="100px" align="center">DMG Dealt</TableCell>
+                        <TableCell width="100px" align="center">DMG Tkn</TableCell>
+                        <TableCell width="100px" align="center">Turret Dmg</TableCell>
+                        <TableCell width="70px" align="center">KDA Ratio</TableCell>
+                        {match?.mvp && <TableCell width="70px" align="center">MVP</TableCell>}
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {editMode ? 
-                        (editedPlayerStats.filter(stat => !stat.is_blue_side).map(stat => (
-                          <TableRow key={stat.stats_id}>
-                            <TableCell>{stat.player_details?.current_ign || stat.ign}</TableCell>
-                            <TableCell>{stat.role_played || ''}</TableCell>
-                            <TableCell>{getHeroName(stat)}</TableCell>
-                            <TableCell>{formatKDA(stat)}</TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.kills}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'kills')}
-                                inputProps={{ min: 0 }}
-                              />
+                      {blueTeamStats.map((stat, index) => (
+                        <TableRow 
+                          key={stat.stats_id || index}
+                          sx={{ 
+                            borderBottom: '1px solid #333333'
+                          }}
+                        >
+                          <TableCell>{stat.player_details?.current_ign || ''}</TableCell>
+                          <TableCell align="center">{stat.role_played}</TableCell>
+                          <TableCell align="center">{getHeroName(stat)}</TableCell>
+                          <TableCell align="center">{formatKDA(stat)}</TableCell>
+                          <TableCell align="center">{stat.damage_dealt?.toLocaleString() || '-'}</TableCell>
+                          <TableCell align="center">{stat.damage_taken?.toLocaleString() || '-'}</TableCell>
+                          <TableCell align="center">{stat.turret_damage?.toLocaleString() || '-'}</TableCell>
+                          <TableCell align="center">{calculateKDA(stat)}</TableCell>
+                          {match?.mvp && (
+                            <TableCell align="center">
+                              {match.mvp === stat.player_id && <StarIcon color="primary" fontSize="small" />}
                             </TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.deaths}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'deaths')}
-                                inputProps={{ min: 0 }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.assists}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'assists')}
-                                inputProps={{ min: 0 }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.damage_dealt || 0}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'damage_dealt')}
-                                inputProps={{ min: 0 }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <TextField
-                                type="number"
-                                size="small"
-                                value={stat.damage_taken || 0}
-                                onChange={handlePlayerStatChange(stat.stats_id, 'damage_taken')}
-                                inputProps={{ min: 0 }}
-                              />
-                            </TableCell>
-                          </TableRow>
-                        ))) : 
-                        (redTeamStats.map(stat => (
-                          <TableRow key={stat.stats_id}>
-                            <TableCell>{stat.player_details?.current_ign || stat.ign}</TableCell>
-                            <TableCell>{stat.role_played || ''}</TableCell>
-                            <TableCell>{getHeroName(stat)}</TableCell>
-                            <TableCell>{formatKDA(stat)} ({calculateKDA(stat)})</TableCell>
-                            <TableCell>{stat.damage_dealt || 'N/A'}</TableCell>
-                            <TableCell>{stat.gold_earned || 'N/A'}</TableCell>
-                            <TableCell>{stat.player_notes || '-'}</TableCell>
-                          </TableRow>
-                        )))
-                      }
+                          )}
+                        </TableRow>
+                      ))}
                     </TableBody>
                   </Table>
                 </TableContainer>
               </Box>
-            )}
+
+              {/* Red team table */}
+              <Box mt={2}>
+                <Typography variant="h6" gutterBottom sx={{ 
+                  color: '#ffffff',
+                  borderBottom: '1px solid #333333',
+                  pb: 1,
+                  px: 2
+                }}>
+                  Red Side Team Statistics
+                </Typography>
+                <TableContainer sx={{ width: '100%', overflow: 'auto', backgroundColor: '#121212' }}>
+                  <Table sx={{ tableLayout: 'fixed', width: '100%' }}>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell width="140px">Player</TableCell>
+                        <TableCell width="100px" align="center">Role</TableCell>
+                        <TableCell width="100px" align="center">Hero</TableCell>
+                        <TableCell width="70px" align="center">KDA</TableCell>
+                        <TableCell width="100px" align="center">DMG Dealt</TableCell>
+                        <TableCell width="100px" align="center">DMG Tkn</TableCell>
+                        <TableCell width="100px" align="center">Turret Dmg</TableCell>
+                        <TableCell width="70px" align="center">KDA Ratio</TableCell>
+                        {match?.mvp_loss && <TableCell width="70px" align="center">MVP</TableCell>}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {redTeamStats.map((stat, index) => (
+                        <TableRow 
+                          key={stat.stats_id || index}
+                          sx={{ 
+                            borderBottom: '1px solid #333333'
+                          }}
+                        >
+                          <TableCell>{stat.player_details?.current_ign || ''}</TableCell>
+                          <TableCell align="center">{stat.role_played}</TableCell>
+                          <TableCell align="center">{getHeroName(stat)}</TableCell>
+                          <TableCell align="center">{formatKDA(stat)}</TableCell>
+                          <TableCell align="center">{stat.damage_dealt?.toLocaleString() || '-'}</TableCell>
+                          <TableCell align="center">{stat.damage_taken?.toLocaleString() || '-'}</TableCell>
+                          <TableCell align="center">{stat.turret_damage?.toLocaleString() || '-'}</TableCell>
+                          <TableCell align="center">{calculateKDA(stat)}</TableCell>
+                          {match?.mvp_loss && (
+                            <TableCell align="center">
+                              {match.mvp_loss === stat.player_id && <StarIcon color="primary" fontSize="small" />}
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </Box>
+            </Box>
           </Paper>
         </>
       )}

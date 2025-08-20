@@ -278,7 +278,7 @@ export const DetailedPlayerView: React.FC<DetailedPlayerViewProps> = ({ playerId
                         </TableHead>
                         <TableBody>
                           {playerStats.favorite_heroes.map((hero) => (
-                            <TableRow key={hero.hero_id}>
+                            <TableRow key={hero.id}>
                               <TableCell>{hero.hero_name}</TableCell>
                               <TableCell align="right">{hero.picks}</TableCell>
                               <TableCell align="right">{hero.wins}</TableCell>
@@ -420,7 +420,7 @@ export const DetailedPlayerView: React.FC<DetailedPlayerViewProps> = ({ playerId
                         </TableHead>
                         <TableBody>
                           {playerStats.favorite_heroes.map((hero) => (
-                            <TableRow key={hero.hero_id}>
+                            <TableRow key={hero.id}>
                               <TableCell>{hero.hero_name}</TableCell>
                               <TableCell align="right">{hero.picks}</TableCell>
                               <TableCell align="right">{hero.wins}</TableCell>
