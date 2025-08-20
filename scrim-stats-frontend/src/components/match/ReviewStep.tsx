@@ -70,6 +70,21 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
   const allPlayersForMvp = [...team_players, ...enemy_players];
   const mvpPlayer = allPlayersForMvp.find(p => p.player_id === values.mvp_player_id);
   const mvpLossPlayer = allPlayersForMvp.find(p => p.player_id === values.mvp_loss_player_id);
+  
+  // Derive MVP and MVP Loss from blue/red side MVPs based on match outcome
+  const winningTeamId = values.is_external_match ? values._temp_winning_team_id?.toString() : 
+                         values.match_result === 'VICTORY' ? values.our_team : 
+                         values.match_result === 'DEFEAT' ? values.opponent_team : undefined;
+  
+  // Determine who is the MVP based on the winning team
+  const derivedMvpPlayer = winningTeamId === values.team_1 ? 
+                          allPlayersForMvp.find(p => p.player_id === values.blue_side_mvp_id) : 
+                          allPlayersForMvp.find(p => p.player_id === values.red_side_mvp_id);
+  
+  // Determine who is the MVP Loss based on the losing team
+  const derivedMvpLossPlayer = winningTeamId === values.team_1 ? 
+                              allPlayersForMvp.find(p => p.player_id === values.red_side_mvp_id) : 
+                              allPlayersForMvp.find(p => p.player_id === values.blue_side_mvp_id);
 
   // Helper to format Medal display
   const formatMedal = (medal?: string | null): string => {
@@ -95,8 +110,8 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
             {!values.is_external_match && ( <Grid item xs={12} md={6}> <Typography variant="body2" color="text.secondary">Team Side</Typography> <Typography variant="body1">{values.team_side || 'N/A'}</Typography> </Grid> )}
             <Grid item xs={12} md={6}> <Typography variant="body2" color="text.secondary">Game Number</Typography> <Typography variant="body1">{values.game_number}</Typography> </Grid>
             {formattedDuration && ( <Grid item xs={12} md={6}> <Typography variant="body2" color="text.secondary">Match Duration</Typography> <Typography variant="body1">{formattedDuration}</Typography> </Grid> )}
-            {mvpPlayer && <Grid item xs={12} md={6}> <Typography variant="body2" color="text.secondary">MVP</Typography> <Typography variant="body1">{mvpPlayer.ign || `Player ID ${mvpPlayer.player_id}`}</Typography> </Grid>}
-            {mvpLossPlayer && <Grid item xs={12} md={6}> <Typography variant="body2" color="text.secondary">MVP (Loss)</Typography> <Typography variant="body1">{mvpLossPlayer.ign || `Player ID ${mvpLossPlayer.player_id}`}</Typography> </Grid>}
+            {(mvpPlayer || derivedMvpPlayer) && <Grid item xs={12} md={6}> <Typography variant="body2" color="text.secondary">MVP</Typography> <Typography variant="body1">{(mvpPlayer || derivedMvpPlayer)?.ign || `Player ID ${(mvpPlayer || derivedMvpPlayer)?.player_id}`}</Typography> </Grid>}
+            {(mvpLossPlayer || derivedMvpLossPlayer) && <Grid item xs={12} md={6}> <Typography variant="body2" color="text.secondary">MVP (Loss)</Typography> <Typography variant="body1">{(mvpLossPlayer || derivedMvpLossPlayer)?.ign || `Player ID ${(mvpLossPlayer || derivedMvpLossPlayer)?.player_id}`}</Typography> </Grid>}
         </Grid>
       </Paper>
       
@@ -150,9 +165,10 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
                   <TableCell align="center">K</TableCell>
                   <TableCell align="center">D</TableCell>
                   <TableCell align="center">A</TableCell>
+                  <TableCell align="right">Gold Earned</TableCell>
                   <TableCell align="right">DMG Dealt</TableCell>
                   <TableCell align="right">DMG Tkn</TableCell>
-                  <TableCell align="right">Turret DMG</TableCell>
+                  <TableCell align="right">Turret Dmg</TableCell>
                   <TableCell align="right">KDA</TableCell>
                   <TableCell align="center">Medal</TableCell>
                   {/* Gold column removed to match BoxScoreInput closer */}
@@ -165,8 +181,15 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
                       ? player.kda 
                       : parseFloat(String(player.kda));
                   const formattedKDA = !isNaN(kdaValue) ? kdaValue.toFixed(2) : '-';
-                  const isMvp = player.player_id === values.mvp_player_id;
-                  const isMvpLoss = player.player_id === values.mvp_loss_player_id;
+                  
+                  // Determine if this player is MVP or MVP Loss
+                  const isMvp = player.player_id === values.mvp_player_id || 
+                                (values.blue_side_mvp_id === player.player_id && winningTeamId === values.team_1) ||
+                                (values.red_side_mvp_id === player.player_id && winningTeamId === values.team_2);
+                  
+                  const isMvpLoss = player.player_id === values.mvp_loss_player_id || 
+                                (values.red_side_mvp_id === player.player_id && winningTeamId === values.team_1) ||
+                                (values.blue_side_mvp_id === player.player_id && winningTeamId === values.team_2);
 
                   return (
                     <TableRow key={`${teamData.sideLabel}-${idx}`} sx={{ '& td': { p: 1 } }}>
@@ -177,10 +200,11 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
                           {isMvpLoss && <Tooltip title="MVP (Loss)"><StarIcon sx={{ fontSize: '1rem', verticalAlign: 'middle', color: 'silver', ml: 0.5 }} /></Tooltip>}
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{player.role_played || '-'}</TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{getHeroName(player.hero_played)}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{typeof player.hero_played === 'number' ? `Hero ID ${player.hero_played}` : getHeroName(player.hero_played)}</TableCell>
                       <TableCell align="center">{player.kills ?? '-'}</TableCell>
                       <TableCell align="center">{player.deaths ?? '-'}</TableCell>
                       <TableCell align="center">{player.assists ?? '-'}</TableCell>
+                      <TableCell align="right">{player.gold_earned ?? '-'}</TableCell>
                       <TableCell align="right">{player.damage_dealt ?? '-'}</TableCell>
                       <TableCell align="right">{player.damage_taken ?? '-'}</TableCell>
                       <TableCell align="right">{player.turret_damage ?? '-'}</TableCell>
@@ -209,9 +233,8 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
       )}
       
       {/* Action buttons */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 4 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-start', mt: 4 }}>
         <Button onClick={onBack}>Back</Button>
-        <Button variant="contained" color="primary" onClick={onSubmit}>Submit Match</Button>
       </Box>
     </Box>
   );

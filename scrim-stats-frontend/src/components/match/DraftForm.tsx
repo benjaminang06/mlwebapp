@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Box, Typography, FormControl, FormControlLabel, Switch, 
   Select, MenuItem, Grid, TextField, Button, Paper, Autocomplete, SelectChangeEvent } from '@mui/material';
 import { DraftFormData, DraftFormat } from '../../types/draft';
-import { Hero } from '../../types/hero';
+import { Hero } from '../../types/hero.types';
 import { PaginatedResponse } from '../../types/api';
 import { draftService } from '../../services/draftService';
 
@@ -73,10 +73,20 @@ const DraftForm: React.FC<DraftFormProps> = ({ data, onChange, onNext, onBack })
   // Handle format change
   const handleFormatChange = (event: SelectChangeEvent) => {
     const newFormat = event.target.value as DraftFormat;
-    onChange({
-      ...data,
-      format: newFormat
-    });
+    const newData = { ...data, format: newFormat };
+    
+    // If changing from 10_BANS to 6_BANS, clear the 4th and 5th ban entries
+    if (data.format === '10_BANS' && newFormat === '6_BANS') {
+      // Clear 4th and 5th blue side bans
+      newData.blueSideBans[3] = null;
+      newData.blueSideBans[4] = null;
+      
+      // Clear 4th and 5th red side bans
+      newData.redSideBans[3] = null;
+      newData.redSideBans[4] = null;
+    }
+    
+    onChange(newData);
   };
 
   // Handle notes change

@@ -179,7 +179,7 @@ const calculateTeamStatistics = async (teamId: string): Promise<TeamStatistics> 
     // Check if hero_played exists and is not null
     if (stat.hero_played !== null && stat.hero_played !== undefined) {
       const heroId = typeof stat.hero_played === 'object' ? 
-        (stat.hero_played as any).id || (stat.hero_played as any).hero_id : 
+        (stat.hero_played as any).id : 
         stat.hero_played;
       
       if (!heroId) {
@@ -215,7 +215,7 @@ const calculateTeamStatistics = async (teamId: string): Promise<TeamStatistics> 
   console.log(`Found ${Object.keys(heroPicks).length} different heroes played by team ${teamId}`);
   
   const heroPickFrequency = Object.values(heroPicks).map(hero => ({
-    hero_id: hero.heroId,
+    id: hero.heroId,
     hero_name: hero.heroName,
     picks: hero.picks,
     wins: hero.wins,
@@ -299,7 +299,7 @@ const calculateTeamStatistics = async (teamId: string): Promise<TeamStatistics> 
         }
         
         const favoriteHeroes = Object.values(playerHeroPicks).map(hero => ({
-          hero_id: hero.heroId,
+          id: hero.heroId,
           hero_name: hero.heroName,
           picks: hero.picks,
           wins: hero.wins,

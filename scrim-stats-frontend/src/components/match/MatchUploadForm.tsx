@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Formik, FormikProps } from 'formik';
-import { Box, Stepper, Step, StepLabel, Button, Typography, Paper, FormControl, InputLabel, Select, MenuItem, TextField, Alert, Snackbar, Switch, FormControlLabel, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions, Grid, SelectChangeEvent, RadioGroup, FormControlLabel as MuiFormControlLabel, Radio, Autocomplete } from '@mui/material';
+import { Box, Stepper, Step, StepLabel, Button, Typography, Paper, FormControl, InputLabel, Select, MenuItem, TextField, Alert, Snackbar, Switch, FormControlLabel, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions, Grid, SelectChangeEvent, RadioGroup, FormControlLabel as MuiFormControlLabel, Radio, Autocomplete, useTheme } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { Match, PlayerMatchStat, ScrimGroup, MatchFormData } from '../../types/match.types';
 import { Player } from '../../types/player.types';
@@ -17,7 +17,7 @@ import { initialMatchValues, matchValidationSchema } from '../../config/matchFor
 import { getId } from '../../utils/formUtils';
 import MatchDetailsStep from './MatchDetailsStep';
 import ReviewStep from './ReviewStep';
-import { suggestGameNumber } from '../../services/match.service';
+import { alpha } from '@mui/material/styles';
 
 // --- NEW: Define a key for session storage ---
 const FORM_STATE_KEY = 'matchUploadFormState';
@@ -32,6 +32,54 @@ interface SavedFormState {
 // --- END NEW ---
 
 const steps = ['Match Details', 'Player Stats', 'Review'];
+
+// Custom step icon component with gaming-inspired styling
+const StepIcon = ({ active, completed, icon }: { active: boolean; completed: boolean; icon: React.ReactNode }) => {
+  const theme = useTheme();
+  return (
+    <Box
+      sx={{
+        width: 40,
+        height: 40,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: '50%',
+        backgroundColor: completed 
+          ? theme.palette.secondary.main 
+          : active 
+            ? theme.palette.primary.light
+            : alpha(theme.palette.primary.light, 0.2),
+        boxShadow: active || completed 
+          ? `0 0 15px ${alpha(theme.palette.secondary.main, 0.5)}` 
+          : 'none',
+        color: completed || active ? '#fff' : alpha('#fff', 0.5),
+        fontWeight: 'bold',
+        border: `2px solid ${completed ? theme.palette.secondary.main : active ? theme.palette.secondary.main : 'transparent'}`,
+        transition: 'all 0.3s ease',
+      }}
+    >
+      {icon}
+    </Box>
+  );
+};
+
+// Custom connector component
+const StepConnector = ({ active, completed }: { active: boolean; completed: boolean }) => {
+  const theme = useTheme();
+  return (
+    <Box
+      sx={{
+        flex: 1,
+        height: 2,
+        backgroundColor: completed 
+          ? theme.palette.secondary.main
+          : alpha(theme.palette.primary.light, 0.2),
+        boxShadow: completed ? `0 0 8px ${alpha(theme.palette.secondary.main, 0.5)}` : 'none',
+      }}
+    />
+  );
+};
 
 export const getEmptyPlayerStat = (isOurTeam: boolean): Partial<PlayerMatchStat> => ({
   is_our_team: isOurTeam,
@@ -75,7 +123,7 @@ interface MatchPayload {
  */
 interface PlayerStatPayload {
   match: number;
-  player: number;
+  player: number; // Backend API expects 'player', frontend uses 'player_id'
   team: number;
   role_played: string | null;
   hero_played: number;
@@ -101,6 +149,7 @@ const MatchUploadForm: React.FC = () => {
   const [connectionAlert, setConnectionAlert] = useState<{show: boolean, message: string, severity: 'error' | 'success' | 'info' | 'warning'}>({ show: false, message: '', severity: 'info' });
   const { isAuthenticated } = useAuth();
   const [availableHeroes, setAvailableHeroes] = useState<Hero[]>([]);
+  const theme = useTheme();
   
   const [includeDraftInfo, setIncludeDraftInfo] = useState<boolean | null>(null);
 
@@ -117,7 +166,6 @@ const MatchUploadForm: React.FC = () => {
   const [isLoadingTeams, setIsLoadingTeams] = useState(false);
   const [isLoadingHeroes, setIsLoadingHeroes] = useState(false);
   const [isCreatingTeam, setIsCreatingTeam] = useState(false);
-  const [isUpdatingGameNumber, setIsUpdatingGameNumber] = useState(false);
 
   const formikRef = useRef<FormikProps<MatchFormData> | null>(null);
 
@@ -321,8 +369,8 @@ const MatchUploadForm: React.FC = () => {
     setConnectionAlert({ show: false, message: '', severity: 'info' });
 
     const getHeroId = (heroValue: Hero | Partial<Hero> | string | null | undefined): number | undefined => {
-        if (typeof heroValue === 'object' && heroValue !== null && heroValue.hero_id) {
-            return heroValue.hero_id;
+        if (typeof heroValue === 'object' && heroValue !== null && heroValue.id) {
+            return heroValue.id;
         }
         const id = parseInt(String(heroValue), 10); 
         return !isNaN(id) ? id : undefined;
@@ -376,8 +424,18 @@ const MatchUploadForm: React.FC = () => {
       game_number: values.game_number,
       match_duration: durationString !== '00:00:00' ? durationString : null,
       general_notes: values.general_notes || null,
-      mvp: getId(values.mvp_player_id) ?? null,
-      mvp_loss: getId(values.mvp_loss_player_id) ?? null,
+      mvp: values.blue_side_mvp_id && values.red_side_mvp_id ? 
+        // Determine which side is the winner
+        winningTeamIdSubmit === blueTeamIdSubmit ? 
+          getId(values.blue_side_mvp_id) : 
+          getId(values.red_side_mvp_id) : 
+        getId(values.mvp_player_id) ?? null,
+      mvp_loss: values.blue_side_mvp_id && values.red_side_mvp_id ? 
+        // Determine which side is the loser
+        winningTeamIdSubmit === blueTeamIdSubmit ? 
+          getId(values.red_side_mvp_id) : 
+          getId(values.blue_side_mvp_id) : 
+        getId(values.mvp_loss_player_id) ?? null,
       blue_side_team: blueTeamIdSubmit,
       red_side_team: redTeamIdSubmit,
       our_team: ourTeamIdSubmit, // Explicitly set our_team based on logic above
@@ -413,7 +471,7 @@ const MatchUploadForm: React.FC = () => {
 
       const playerStatPromises = allPlayerStatsInput
           // Filter should now work correctly as team_id is populated
-          // FIX: Check hero_played object directly for its id
+          // Use id consistently
           .filter(stat => 
               getId(stat.player_id) && 
               (typeof stat.hero_played === 'object' && stat.hero_played !== null && typeof stat.hero_played.id === 'number') && 
@@ -421,7 +479,7 @@ const MatchUploadForm: React.FC = () => {
           ) 
           .map(async (stat) => {
             const playerId = getId(stat.player_id)!;
-            // FIX: Get heroId directly from the object
+            // Get heroId consistently using id
             const heroId = (typeof stat.hero_played === 'object' && stat.hero_played !== null) ? stat.hero_played.id : undefined;
             const teamId = stat.team_id!; // Now correctly populated
 
@@ -433,8 +491,8 @@ const MatchUploadForm: React.FC = () => {
 
             // Ensure payload keys match PlayerMatchStatSerializer writeable fields/model fields
             const playerStatPayload: PlayerStatPayload = {
-              match: matchId, // FIX: Use the correct matchId from the created match
-              player: playerId, // Serializer expects 'player', maps to player_id
+              match: matchId,
+              player: playerId,
               team: teamId,
               role_played: stat.role_played || null,
               hero_played: heroId,
@@ -448,7 +506,7 @@ const MatchUploadForm: React.FC = () => {
               turret_damage: stat.turret_damage ?? null,
               gold_earned: stat.gold_earned ?? null,
               player_notes: stat.player_notes || null,
-              teamfight_participation: stat.teamfight_participation ?? null // Added field
+              teamfight_participation: stat.teamfight_participation ?? null
             };
             console.log("Submitting player stat:", playerStatPayload);
             // Endpoint should now exist
@@ -609,47 +667,6 @@ const MatchUploadForm: React.FC = () => {
   };
   // --- END UPDATE ---
 
-  // Function to update game number automatically
-  const updateGameNumber = async (values: MatchFormData) => {
-    if (!values.our_team || !values.match_datetime || !values.scrim_type) {
-      return;
-    }
-    
-    setIsUpdatingGameNumber(true);
-    try {
-      // Get the opponent team ID based on the match type
-      let opponentTeamId: number | undefined;
-      
-      if (values.is_external_match) {
-        // For external matches, our_team might not be defined
-        opponentTeamId = Number(values.opponent_team);
-      } else {
-        opponentTeamId = Number(values.opponent_team);
-      }
-      
-      if (!opponentTeamId) {
-        console.log('No opponent team ID found, skipping game number update');
-        return;
-      }
-      
-      const result = await suggestGameNumber(
-        Number(values.our_team),
-        opponentTeamId,
-        values.match_datetime,
-        values.scrim_type
-      );
-      
-      if (result && typeof result === 'number') {
-        formikRef.current?.setFieldValue('game_number', result);
-      }
-    } catch (error) {
-      console.error('Error getting game number suggestion:', error);
-      // No need to show alert for this minor issue
-    } finally {
-      setIsUpdatingGameNumber(false);
-    }
-  };
-
   if (!isAuthenticated) {
        return (
             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '50vh' }}>
@@ -684,100 +701,198 @@ const MatchUploadForm: React.FC = () => {
   // --- END UPDATE ---
 
   return (
-    <Box sx={{ width: '100%', p: 3 }}>
-      <AuthStatus />
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Typography variant="h4" gutterBottom>Submit Match Data</Typography>
-        
-        {/* Loading indicators for data fetching */}
-        {(isLoadingInitialValues || isLoadingTeams || isLoadingHeroes) && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', my: 2 }}>
-            <CircularProgress />
-            <Typography variant="body1" sx={{ ml: 2 }}>
-              {isLoadingInitialValues ? 'Loading form...' : 
-               isLoadingTeams ? 'Loading teams...' : 
-               'Loading heroes...'}
-            </Typography>
-          </Box>
-        )}
-        
-        <Stepper activeStep={activeStep} sx={{ mb: 4 }}>
-          {steps.map((label) => (
-            <Step key={label}>
-              <StepLabel>{label}</StepLabel>
-            </Step>
-          ))}
-        </Stepper>
-        
-        {loadedInitialValues && (
+    <Box sx={{ width: '100%' }}>
+      {!isAuthenticated ? <AuthStatus /> : (
         <Formik
-          initialValues={loadedInitialValues}
+          initialValues={loadedInitialValues || initialMatchValues}
           validationSchema={matchValidationSchema}
           onSubmit={handleSubmit}
-          innerRef={(formik) => {
-            formikRef.current = formik;
-          }}
+          innerRef={formikRef}
         >
-          {(formikProps) => (
-            <>
-              <FormikPersistence formik={formikProps} currentStep={activeStep} draftFlag={includeDraftInfo} />
-              {renderStepContent(activeStep, formikProps)}
-              
-              <Box sx={{ display: 'flex', flexDirection: 'row', pt: 2 }}>
-                <Button
-                  color="primary"
-                  disabled={activeStep === 0 || isSubmitting}
-                  onClick={handleBack}
-                  sx={{ mr: 1 }}
+          {(formikProps) => {
+            return (
+              <Box component="form" onSubmit={formikProps.handleSubmit}>
+                {/* Stepper component with enhanced styling */}
+                <Paper 
+                  elevation={2} 
+                  sx={{ 
+                    p: 3, 
+                    mb: 4, 
+                    backgroundColor: alpha(theme.palette.primary.dark, 0.6),
+                    borderRadius: '8px',
+                    position: 'relative',
+                    overflow: 'hidden',
+                    '&::before': {
+                      content: '""',
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: '3px',
+                      background: `linear-gradient(90deg, ${theme.palette.secondary.main}, ${theme.palette.primary.light})`,
+                      opacity: 0.7,
+                      zIndex: 1,
+                    }
+                  }}
                 >
-                  Back
-                </Button>
-                <Box sx={{ flex: '1 1 auto' }} />
+                  <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                    {steps.map((label, index) => (
+                      <React.Fragment key={label}>
+                        {/* Step with custom icon */}
+                        <Box 
+                          sx={{ 
+                            display: 'flex', 
+                            flexDirection: 'column', 
+                            alignItems: 'center',
+                            cursor: index < activeStep ? 'pointer' : 'default',
+                          }}
+                          onClick={() => index < activeStep && navigateToStep(index)}
+                        >
+                          <StepIcon 
+                            active={index === activeStep} 
+                            completed={index < activeStep}
+                            icon={index + 1}
+                          />
+                          <Typography 
+                            variant="caption" 
+                            sx={{ 
+                              mt: 1, 
+                              color: index === activeStep 
+                                ? theme.palette.secondary.main 
+                                : index < activeStep 
+                                  ? theme.palette.text.primary 
+                                  : alpha(theme.palette.text.primary, 0.5),
+                              fontWeight: index === activeStep ? 600 : 400,
+                            }}
+                          >
+                            {label}
+                          </Typography>
+                        </Box>
+                        
+                        {/* Connector between steps */}
+                        {index < steps.length - 1 && (
+                          <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', mx: 1 }}>
+                            <StepConnector 
+                              active={index === activeStep} 
+                              completed={index < activeStep} 
+                            />
+                          </Box>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </Box>
+                  
+                  {/* Auto-save indicator */}
+                  <Box sx={{ 
+                    display: 'flex', 
+                    justifyContent: 'flex-end', 
+                    alignItems: 'center',
+                    mt: 1,
+                  }}>
+                    <Typography 
+                      variant="caption" 
+                      sx={{ 
+                        color: alpha(theme.palette.text.primary, 0.7),
+                        display: 'flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Box 
+                        component="span" 
+                        sx={{ 
+                          width: 8, 
+                          height: 8, 
+                          borderRadius: '50%', 
+                          backgroundColor: theme.palette.success.main,
+                          boxShadow: `0 0 5px ${theme.palette.success.main}`,
+                          display: 'inline-block',
+                          mr: 1,
+                        }} 
+                      />
+                      Auto-saving enabled
+                    </Typography>
+                  </Box>
+                </Paper>
+
+                {/* Form content */}
+                {renderStepContent(activeStep, formikProps)}
+                <FormikPersistence formik={formikProps} currentStep={activeStep} draftFlag={includeDraftInfo} />
                 
-                {activeStep === steps.length - 1 ? (
-                  <Button 
-                    variant="contained" 
-                    color="primary" 
-                    onClick={() => formikProps.handleSubmit()}
-                    disabled={isSubmitting || formikProps.isSubmitting}
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <CircularProgress size={24} sx={{ mr: 1 }} />
-                        Submitting...
-                      </>
-                    ) : 'Submit'}
-                  </Button>
-                ) : (
+                {/* Navigation buttons */}
+                <Box sx={{ 
+                  display: 'flex', 
+                  justifyContent: 'space-between', 
+                  mt: 3,
+                  pt: 2,
+                  borderTop: `1px solid ${alpha(theme.palette.divider, 0.1)}`
+                }}>
                   <Button
-                    variant="contained"
-                    color="primary"
-                    onClick={handleNext}
-                    disabled={isSubmitting || formikProps.isSubmitting}
+                    color="secondary"
+                    variant="outlined"
+                    disabled={activeStep === 0 || isSubmitting}
+                    onClick={handleBack}
+                    sx={{ 
+                      minWidth: 100,
+                      borderWidth: 2,
+                      '&:hover': {
+                        borderWidth: 2,
+                        backgroundColor: alpha(theme.palette.secondary.main, 0.1)
+                      }
+                    }}
                   >
-                    Next
+                    Back
                   </Button>
-                )}
+                  
+                  {activeStep === steps.length - 1 ? (
+                    <Button 
+                      variant="contained" 
+                      color="secondary"
+                      onClick={() => formikProps.handleSubmit()}
+                      disabled={isSubmitting || formikProps.isSubmitting}
+                      sx={{ 
+                        minWidth: 150,
+                        fontWeight: 'bold',
+                        boxShadow: `0 4px 14px ${alpha(theme.palette.secondary.main, 0.4)}`
+                      }}
+                    >
+                      {isSubmitting ? (
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <CircularProgress size={20} color="inherit" sx={{ mr: 1 }} />
+                          <span>Submitting...</span>
+                        </Box>
+                      ) : 'Submit Match'}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="contained"
+                      color="secondary"
+                      onClick={handleNext}
+                      disabled={isSubmitting || formikProps.isSubmitting}
+                      sx={{ 
+                        minWidth: 100,
+                        fontWeight: 'bold',
+                        boxShadow: `0 4px 14px ${alpha(theme.palette.secondary.main, 0.4)}`
+                      }}
+                    >
+                      Next
+                    </Button>
+                  )}
+                </Box>
+                
+                {/* Alert overlay */}
+                <Snackbar 
+                  open={connectionAlert.show}
+                  onClose={() => setConnectionAlert({...connectionAlert, show: false})}
+                  anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+                  autoHideDuration={6000}
+                >
+                  <Alert severity={connectionAlert.severity} sx={{ width: '100%' }}>{connectionAlert.message}</Alert>
+                </Snackbar>
               </Box>
-            </>
-          )}
+            );
+          }}
         </Formik>
-        )}
-      </Paper>
-      
-      <Snackbar 
-        open={connectionAlert.show} 
-        autoHideDuration={6000} 
-        onClose={() => setConnectionAlert({...connectionAlert, show: false})}
-      >
-        <Alert 
-          onClose={() => setConnectionAlert({...connectionAlert, show: false})} 
-          severity={connectionAlert.severity}
-          sx={{ width: '100%' }}
-        >
-          {connectionAlert.message}
-        </Alert>
-      </Snackbar>
+      )}
     </Box>
   );
 };

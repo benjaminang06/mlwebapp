@@ -41,6 +41,8 @@ export const initialMatchValues: MatchFormData = {
   // MVP selections
   mvp_player_id: undefined,
   mvp_loss_player_id: undefined,
+  blue_side_mvp_id: undefined,
+  red_side_mvp_id: undefined,
 
   // Other components
   draft: getEmptyDraftFormData(),

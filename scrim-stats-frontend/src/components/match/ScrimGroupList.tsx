@@ -12,7 +12,8 @@ import {
   Stack,
   Paper,
   styled,
-  LinearProgress
+  LinearProgress,
+  useTheme
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { Link } from 'react-router-dom';
@@ -28,13 +29,27 @@ const StyledAccordion = styled(Accordion)(({ theme }) => ({
   '&.Mui-expanded': {
     margin: theme.spacing(1, 0, 2),
   },
+  backgroundColor: theme.palette.background.default,
+  color: theme.palette.text.primary,
+  border: '1px solid rgba(255, 255, 255, 0.1)',
+  boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
+  '&:before': {
+    display: 'none', // Remove the default divider
+  },
 }));
 
 const StyledAccordionSummary = styled(AccordionSummary)(({ theme }) => ({
-  backgroundColor: theme.palette.grey[100],
+  backgroundColor: 'rgba(0, 0, 0, 0.2)',
   '&.Mui-expanded': {
     minHeight: 48,
   },
+  '&:hover': {
+    backgroundColor: 'rgba(0, 230, 204, 0.05)',
+  },
+  '& .MuiAccordionSummary-content': {
+    margin: theme.spacing(1, 0),
+  },
+  borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
 }));
 
 // Helper functions
@@ -87,6 +102,7 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
   isOurTeamFilter
 }) => {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const theme = useTheme();
 
   // Debug logging
   console.log("ScrimGroupList received props:", { 
@@ -306,6 +322,10 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
     const isVictory = isOurMatch && match.match_outcome === 'VICTORY';
     const isDefeat = isOurMatch && match.match_outcome === 'DEFEAT';
     
+    // Get victory/defeat colors from theme
+    const victoryColor = theme.palette.success.main;
+    const defeatColor = theme.palette.error.main;
+    
     return (
       <Grid item xs={12} key={match.match_id}>
         <Card 
@@ -314,13 +334,16 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
           sx={{ 
             textDecoration: 'none',
             display: 'block',
-            transition: 'transform 0.2s',
+            transition: 'all 0.3s ease',
+            backgroundColor: theme.palette.background.paper,
+            color: theme.palette.text.primary,
             borderLeft: isOurMatch ? 
-              (isVictory ? '4px solid green' : isDefeat ? '4px solid red' : 'none') : 
+              (isVictory ? `4px solid ${victoryColor}` : isDefeat ? `4px solid ${defeatColor}` : 'none') : 
               'none',
             '&:hover': {
               transform: 'translateY(-3px)',
-              boxShadow: 3
+              boxShadow: `0 6px 12px rgba(0, 0, 0, 0.2)`,
+              backgroundColor: 'rgba(98, 54, 255, 0.05)', // Subtle highlight with tertiary color
             }
           }}
         >
@@ -355,7 +378,7 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
                     textAlign="right" 
                     sx={{ 
                       flex: 1,
-                      color: match.winning_team === match.blue_side_team ? 'success.main' : 'text.primary'
+                      color: match.winning_team === match.blue_side_team ? victoryColor : 'text.primary'
                     }}
                   >
                     {blueTeam}
@@ -367,6 +390,10 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
                       justifyContent: 'center',
                       px: 1,
                       minWidth: '70px',
+                      mx: 2,
+                      backgroundColor: 'rgba(0, 0, 0, 0.2)',
+                      borderRadius: '4px',
+                      py: 0.5,
                     }}
                   >
                     {match.score_details ? (
@@ -381,7 +408,7 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
                     sx={{
                       display: 'flex',
                       flexDirection: 'column',
-                      alignItems: 'center',
+                      alignItems: 'flex-start',
                       flex: 1,
                     }}
                   >
@@ -389,7 +416,7 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
                       variant="body1"
                       fontWeight={match.winning_team === match.red_side_team ? 'bold' : 'normal'}
                       sx={{
-                        color: match.winning_team === match.red_side_team ? 'error.main' : 'text.primary',
+                        color: match.winning_team === match.red_side_team ? defeatColor : 'text.primary',
                       }}
                     >
                       {redTeam}
@@ -457,7 +484,7 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
         >
           <Grid container alignItems="center">
             <Grid item xs={6} md={3}>
-              <Typography variant="subtitle1" fontWeight="bold">
+              <Typography variant="subtitle1" fontWeight="bold" sx={{ color: theme.palette.secondary.main }}>
                 {descriptiveGroupName}
               </Typography>
               <Typography variant="caption" color="text.secondary">
@@ -478,13 +505,18 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
                   variant="determinate"
                   value={winRate}
                   color={winRate > 50 ? "success" : "error"}
-                  sx={{ width: 80, height: 8, borderRadius: 4 }}
+                  sx={{ 
+                    width: 80, 
+                    height: 8, 
+                    borderRadius: 4,
+                    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                  }}
                 />
               </Box>
             </Grid>
           </Grid>
         </StyledAccordionSummary>
-        <AccordionDetails>
+        <AccordionDetails sx={{ backgroundColor: theme.palette.background.default, p: 2 }}>
           <Grid container spacing={2}>
             {groupMatches.map(match => renderMatch(match))}
           </Grid>
@@ -494,7 +526,7 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
   };
 
   if (loading) {
-    return <LinearProgress />;
+    return <LinearProgress sx={{ my: 2 }} color="secondary" />;
   }
 
   return (
@@ -504,8 +536,14 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
 
       {/* Render Standalone Matches (if any) */}
       {standaloneMatches.length > 0 && (
-        <Paper sx={{ p: 2, mb: 3 }}>
-          <Typography variant="h6" gutterBottom>
+        <Paper sx={{ 
+          p: 2, 
+          mb: 3,
+          backgroundColor: theme.palette.background.default,
+          color: theme.palette.text.primary,
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+        }}>
+          <Typography variant="h6" gutterBottom sx={{ color: theme.palette.secondary.main }}>
             Individual Matches
           </Typography>
           <Grid container spacing={2}>
@@ -516,7 +554,13 @@ const ScrimGroupList: React.FC<ScrimGroupListProps> = ({
 
       {/* Empty State */}
       {matches.length === 0 && !loading && (
-        <Paper sx={{ p: 3, textAlign: 'center' }}>
+        <Paper sx={{ 
+          p: 3, 
+          textAlign: 'center',
+          backgroundColor: theme.palette.background.default,
+          color: theme.palette.text.primary,
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+        }}>
           <Typography variant="h6">No Matches Found</Typography>
           <Typography variant="body2" color="text.secondary">
             Try adjusting your filters or check back later for new matches.

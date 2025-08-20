@@ -124,7 +124,7 @@ const HeroPickTable = ({ heroes }: { heroes: TeamStatistics['hero_pick_frequency
       </TableHead>
       <TableBody>
         {heroes.map((hero) => (
-          <TableRow key={hero.hero_id}>
+          <TableRow key={hero.id}>
             <TableCell component="th" scope="row">
               {hero.hero_name}
             </TableCell>
@@ -236,7 +236,7 @@ export const TeamOverview: React.FC<TeamOverviewProps> = ({ team, statistics }) 
   if (statistics.hero_pick_frequency && statistics.hero_pick_frequency.length > 0) {
     console.log("Hero pick frequency details:", 
       statistics.hero_pick_frequency.map(hero => ({
-        id: hero.hero_id,
+        id: hero.id,
         name: hero.hero_name,
         picks: hero.picks,
         wins: hero.wins,

@@ -23,9 +23,14 @@ class DraftService {
         const data: PaginatedResponse<Hero> = response.data;
 
         if (data && data.results) {
-          allHeroes = allHeroes.concat(data.results);
+          // Map the heroes to ensure consistent ID fields
+          const normalizedHeroes = data.results.map(hero => ({
+            ...hero,
+            id: hero.id || 0
+          })) as Hero[];
+          allHeroes = allHeroes.concat(normalizedHeroes);
           url = data.next;
-          console.log(`[DraftService] Fetched ${data.results.length} heroes. Next page: ${url}`);
+          console.log(`[DraftService] Fetched ${normalizedHeroes.length} heroes. Next page: ${url}`);
         } else {
           console.warn('[DraftService] Unexpected response structure during pagination:', data);
           url = null;

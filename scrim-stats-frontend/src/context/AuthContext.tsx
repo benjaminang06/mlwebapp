@@ -6,7 +6,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
-  login: (username: string, password: string) => Promise<boolean>;
+  login: (username: string, password: string, rememberMe?: boolean) => Promise<boolean>;
   logout: () => void;
   register: (username: string, email: string, password: string, confirmPassword: string, firstName?: string, lastName?: string) => Promise<boolean>;
   refreshAuthToken: () => Promise<boolean>;
@@ -30,14 +30,26 @@ interface AuthProviderProps {
   children: ReactNode;
 }
 
+// Storage keys
+const TOKEN_STORAGE_KEY = 'token';
+const REFRESH_TOKEN_STORAGE_KEY = 'refreshToken';
+
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Helper to choose between localStorage and sessionStorage based on remember me preference
+  const getStorage = (rememberMe: boolean) => {
+    return rememberMe ? localStorage : sessionStorage;
+  };
+
   // Function to refresh the token
   const refreshAuthToken = async (): Promise<boolean> => {
-    const refreshToken = localStorage.getItem('refreshToken');
+    // Try localStorage first, then sessionStorage
+    const refreshToken = 
+      localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY) || 
+      sessionStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
     
     if (!refreshToken) {
       return false;
@@ -47,8 +59,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       const response = await api.post('/api/token/refresh/', { refresh: refreshToken });
       const { access } = response.data;
       
-      // Store the new access token
-      localStorage.setItem('token', access);
+      // Store the new access token in the same storage that had the refresh token
+      if (localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)) {
+        localStorage.setItem(TOKEN_STORAGE_KEY, access);
+      } else {
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, access);
+      }
       return true;
     } catch (error) {
       console.error('Token refresh failed:', error);
@@ -64,7 +80,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     let isMounted = true;
 
     const checkAuth = async () => {
-      const token = localStorage.getItem('token');
+      // Check both storage locations
+      const token = 
+        localStorage.getItem(TOKEN_STORAGE_KEY) || 
+        sessionStorage.getItem(TOKEN_STORAGE_KEY);
       
       if (!token) {
         if (isMounted) {
@@ -112,8 +131,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           }
           
           // If we get here, refresh failed or retry request failed
-          localStorage.removeItem('token');
-          localStorage.removeItem('refreshToken');
+          localStorage.removeItem(TOKEN_STORAGE_KEY);
+          localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+          sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+          sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
           
           if (isMounted) {
             setIsAuthenticated(false);
@@ -241,7 +262,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   // Login function
-  const login = async (username: string, password: string): Promise<boolean> => {
+  const login = async (username: string, password: string, rememberMe: boolean = false): Promise<boolean> => {
     setIsLoading(true);
     setError(null);
 
@@ -251,19 +272,33 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       const { access, refresh } = response.data;
       
-      // Store tokens in localStorage
-      localStorage.setItem('token', access);
-      localStorage.setItem('refreshToken', refresh);
+      // Choose storage based on remember me preference
+      const storage = getStorage(rememberMe);
+      
+      // Store tokens
+      storage.setItem(TOKEN_STORAGE_KEY, access);
+      storage.setItem(REFRESH_TOKEN_STORAGE_KEY, refresh);
+      
+      // Set the default Authorization header for subsequent requests
+      api.defaults.headers.common['Authorization'] = `Bearer ${access}`;
       
       setIsAuthenticated(true);
       return true;
     } catch (error: any) {
-      console.error('Login error:', error);
+      console.error('Login failed:', error);
       
-      if (error.response && error.response.status === 401) {
-        setError('Invalid username or password');
+      if (error.response) {
+        if (error.response.status === 401) {
+          setError('Invalid username or password');
+        } else if (error.response.data && error.response.data.detail) {
+          setError(error.response.data.detail);
+        } else {
+          setError('Login failed. Please try again.');
+        }
+      } else if (error.request) {
+        setError('No response from server. Please check your connection and try again.');
       } else {
-        setError('An error occurred during login. Please try again.');
+        setError(`Login error: ${error.message}`);
       }
       
       return false;
@@ -274,9 +309,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   // Logout function
   const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('refreshToken');
+    // Clear both localStorage and sessionStorage to be safe
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    
+    // Remove the Authorization header
+    delete api.defaults.headers.common['Authorization'];
+    
     setIsAuthenticated(false);
+    setError(null);
   };
 
   return (
